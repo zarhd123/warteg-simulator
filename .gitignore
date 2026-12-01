@@ -1,0 +1,4 @@
+# Binary Godot (diunduh terpisah, ~224 MB) — jangan masuk repo.
+tools/
+# Cache import editor Godot.
+godot/.godot/
