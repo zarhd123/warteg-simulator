@@ -2,3 +2,6 @@
 tools/
 # Cache import editor Godot.
 godot/.godot/
+# Artefak build Android (APK) — jangan masuk repo.
+build/
+*.apk
