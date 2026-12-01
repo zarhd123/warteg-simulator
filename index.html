@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Warteg Simulator — Jadi Bos Warteg di Jakarta</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header>
+  <h1>🍜 Warteg Simulator</h1>
+  <p class="tagline">Jadi bos warteg di Jakarta — belanja, masak, layani, katering, upgrade!</p>
+</header>
+
+<div id="hud">
+  <span id="hud-day">Hari 1</span>
+  <span id="hud-clock">06:00</span>
+  <span id="hud-money">Rp 100.000</span>
+  <span id="hud-rep">★★★☆☆</span>
+  <span id="phase-label">PASAR PAGI</span>
+</div>
+<div id="hud-event">Cuaca cerah — hari biasa.</div>
+
+<main>
+  <div id="canvas-wrap">
+    <canvas id="game" width="960" height="540"></canvas>
+    <div id="toast-wrap"></div>
+    <div id="report-overlay" style="display:none">
+      <div id="report-body"></div>
+      <h3>🛠 Upgrade Warteg</h3>
+      <div id="shop-grid"></div>
+      <button id="btn-next-day" class="big">Hari Berikutnya →</button>
+    </div>
+  </div>
+
+  <section id="market-panel" class="panel">
+    <h2>🛒 Pasar Pagi — belanja bahan</h2>
+    <p id="market-hint"></p>
+    <table>
+      <thead><tr><th>Bahan</th><th>Harga Dasar</th><th>Harga Hari Ini</th><th>Punya</th><th>Beli</th></tr></thead>
+      <tbody id="market-rows"></tbody>
+    </table>
+    <p class="note">Harga naik-turun ±20% tiap hari. Beli secukupnya — bahan sisa tetap tersimpan untuk besok, tapi menu masakan basi tiap malam.</p>
+    <button id="btn-open" class="big">🔥 Buka Warteg — Mulai Masak</button>
+  </section>
+
+  <section id="cook-panel" class="panel" style="display:none">
+    <h2>🍳 Dapur — klik untuk memasak</h2>
+    <div id="cook-grid"></div>
+    <p class="note">Klik pelanggan di gambar warteg untuk menyajikan pesanannya. Kalau stok habis, pelanggan pulang marah!</p>
+  </section>
+
+  <aside id="catering-panel" class="panel" style="display:none">
+    <h2>📦 Order Katering</h2>
+    <div id="catering-body"></div>
+  </aside>
+</main>
+
+<footer>
+  <p>Warteg Simulator — prototipe web. HTML5/canvas, tanpa aset eksternal, tanpa network. Cara main: belanja di pasar → masak → layani pelanggan (klik) → penuhi katering → tutup &amp; upgrade. Uang dari jualan, bukan medsos.</p>
+</footer>
+
+<script src="js/config.js"></script>
+<script src="js/state.js"></script>
+<script src="js/market.js"></script>
+<script src="js/cooking.js"></script>
+<script src="js/customers.js"></script>
+<script src="js/render.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
