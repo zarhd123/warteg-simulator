@@ -15,9 +15,14 @@ var _hud_money: Label
 var _hud_rep: Label
 var _hud_phase: Label
 var _mute_button: Button
+var _bg_tex: TextureRect
+var _bg_interior: Texture2D
+var _bg_exterior: Texture2D
+var _bg_is_exterior := false
 var _stock_labels := {}
 var _event_label: Label
 var _event_panel: PanelContainer
+var _mid_panel: PanelContainer
 var _kipas_tex: TextureRect
 var _tv_tex: TextureRect
 var _market_panel: PanelContainer
@@ -111,17 +116,17 @@ func _panel(bg: Color) -> PanelContainer:
 # ---------- bangun UI ----------
 
 func _build_ui() -> void:
-	# Background interior warteg (sprite Bagian 1) di belakang semua panel.
-	var bg_tex := TextureRect.new()
-	bg_tex.texture = load("res://assets/backgrounds/interior.png")
-	bg_tex.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg_tex.stretch_mode = TextureRect.STRETCH_SCALE
-	bg_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	add_child(bg_tex)
-	var bg := ColorRect.new()
-	bg.color = Color(1, 0.953, 0.878, 0.55)
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(bg)
+	# Background gambar (sprite Bagian 1) di belakang semua panel — TANPA veil
+	# krem di atasnya, supaya interior/eksterior benar-benar terlihat. Panel
+	# dibuat translusen sebagai gantinya (lihat pemakaian _panel di bawah).
+	_bg_interior = load("res://assets/backgrounds/interior.png")
+	_bg_exterior = load("res://assets/backgrounds/exterior.png")
+	_bg_tex = TextureRect.new()
+	_bg_tex.texture = _bg_interior
+	_bg_tex.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_bg_tex.stretch_mode = TextureRect.STRETCH_SCALE
+	_bg_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	add_child(_bg_tex)
 
 	var root := VBoxContainer.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -129,7 +134,7 @@ func _build_ui() -> void:
 	add_child(root)
 
 	# Bar atas: hari / jam / omzet / reputasi.
-	var top := _panel(WartegData.COL_INK)
+	var top := _panel(Color(WartegData.COL_INK, 0.92))
 	root.add_child(top)
 	var top_row := HBoxContainer.new()
 	top_row.add_theme_constant_override("separation", 16)
@@ -153,7 +158,7 @@ func _build_ui() -> void:
 	top_row.add_child(_mute_button)
 
 	# Bar stok (5 bahan utama seperti mock).
-	var stock := _panel(Color.WHITE)
+	var stock := _panel(Color(1, 1, 1, 0.85))
 	root.add_child(stock)
 	var stock_row := HBoxContainer.new()
 	stock_row.add_theme_constant_override("separation", 8)
@@ -165,59 +170,50 @@ func _build_ui() -> void:
 		_stock_labels[key] = lab
 
 	# Banner event.
-	var ev := _panel(WartegData.COL_SIGN_YELLOW)
+	var ev := _panel(Color(WartegData.COL_SIGN_YELLOW, 0.92))
 	_event_panel = ev
 	root.add_child(ev)
 	_event_label = _label("Cuaca cerah — hari biasa.", 18, WartegData.COL_INK, HORIZONTAL_ALIGNMENT_CENTER)
 	ev.add_child(_event_label)
 
 	# Tengah: plang, dapur, etalase, pelanggan.
-	var mid := _panel(Color(1, 0.98, 0.94))
+	var mid := _panel(Color(1, 0.98, 0.94, 0.82))
+	_mid_panel = mid
 	mid.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	root.add_child(mid)
 	var mid_box := VBoxContainer.new()
 	mid_box.add_theme_constant_override("separation", 8)
 	mid.add_child(mid_box)
 
-	var sign := _panel(WartegData.COL_INK)
+	var sign := _panel(Color(WartegData.COL_INK, 0.92))
 	var sign_lab := _label("WARTEG SIMULATOR", 26, WartegData.COL_SIGN_YELLOW, HORIZONTAL_ALIGNMENT_CENTER)
 	sign.add_child(sign_lab)
 	mid_box.add_child(sign)
 	var sign_sub := _label("Nasi Rames 10rb • Ayam Goreng 13rb • Es Teh 4rb", 16, WartegData.COL_INK, HORIZONTAL_ALIGNMENT_CENTER)
 	mid_box.add_child(sign_sub)
 
-	# Papan nama + furniture (sprite Bagian 1). Kipas & TV meredup saat mati listrik.
+	# Baris kecil: papan nama + TV + bos. Kipas & etalase TIDAK di sini —
+	# keduanya sudah ada di gambar background interior (duplikasi dihapus).
+	# TV meredup saat mati listrik.
 	var furn_row := HBoxContainer.new()
-	furn_row.add_theme_constant_override("separation", 12)
+	furn_row.add_theme_constant_override("separation", 16)
 	furn_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	mid_box.add_child(furn_row)
 	var papan := TextureRect.new()
 	papan.texture = load("res://assets/furniture/papan_nama.png")
-	papan.custom_minimum_size = Vector2(150, 132)
+	papan.custom_minimum_size = Vector2(110, 97)
 	papan.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	papan.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	furn_row.add_child(papan)
-	_kipas_tex = TextureRect.new()
-	_kipas_tex.texture = load("res://assets/furniture/kipas.png")
-	_kipas_tex.custom_minimum_size = Vector2(72, 112)
-	_kipas_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_kipas_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	furn_row.add_child(_kipas_tex)
 	_tv_tex = TextureRect.new()
 	_tv_tex.texture = load("res://assets/furniture/tv.png")
-	_tv_tex.custom_minimum_size = Vector2(110, 93)
+	_tv_tex.custom_minimum_size = Vector2(88, 74)
 	_tv_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_tv_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	furn_row.add_child(_tv_tex)
-	var etalase := TextureRect.new()
-	etalase.texture = load("res://assets/furniture/etalase.png")
-	etalase.custom_minimum_size = Vector2(110, 94)
-	etalase.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	etalase.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	furn_row.add_child(etalase)
 	var bos := TextureRect.new()
 	bos.texture = load("res://assets/characters/bos.png")
-	bos.custom_minimum_size = Vector2(62, 112)
+	bos.custom_minimum_size = Vector2(50, 90)
 	bos.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	bos.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	furn_row.add_child(bos)
@@ -260,7 +256,7 @@ func _build_ui() -> void:
 		var b := Button.new()
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.custom_minimum_size = Vector2(0, 66)
-		_style_button(b, Color.WHITE, WartegData.COL_INK)
+		_style_button(b, Color(1, 1, 1, 0.92), WartegData.COL_INK)
 		b.add_theme_font_size_override("font_size", 16)
 		b.pressed.connect(_on_menu_pressed.bind(String(m["id"])))
 		cell.add_child(b)
@@ -328,7 +324,7 @@ func _build_ad_overlay() -> void:
 	box.add_child(_ad_label)
 
 func _build_ad_reward_panel() -> void:
-	_ad_reward_panel = _panel(Color.WHITE)
+	_ad_reward_panel = _panel(Color(1, 1, 1, 0.96))
 	_ad_reward_panel.set_anchors_preset(Control.PRESET_CENTER)
 	_ad_reward_panel.offset_left = -300
 	_ad_reward_panel.offset_right = 300
@@ -361,7 +357,7 @@ func _build_ad_reward_panel() -> void:
 	box.add_child(cancel_btn)
 
 func _build_market_panel() -> void:
-	_market_panel = _panel(Color.WHITE)
+	_market_panel = _panel(Color(1, 1, 1, 0.88))
 	_market_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_market_panel.offset_left = 16
 	_market_panel.offset_top = 170
@@ -409,7 +405,7 @@ func _build_market_panel() -> void:
 	box.add_child(open_btn)
 
 func _build_report_overlay() -> void:
-	_report_overlay = _panel(Color.WHITE)
+	_report_overlay = _panel(Color(1, 1, 1, 0.96))
 	_report_overlay.set_anchors_preset(Control.PRESET_CENTER)
 	_report_overlay.offset_left = -320
 	_report_overlay.offset_right = 320
@@ -432,7 +428,7 @@ func _build_report_overlay() -> void:
 	box.add_child(next_btn)
 
 func _build_upgrade_panel() -> void:
-	_upgrade_panel = _panel(Color.WHITE)
+	_upgrade_panel = _panel(Color(1, 1, 1, 0.96))
 	_upgrade_panel.set_anchors_preset(Control.PRESET_CENTER)
 	_upgrade_panel.offset_left = -300
 	_upgrade_panel.offset_right = 300
@@ -470,6 +466,8 @@ func _on_buy_pressed(ing_id: String, qty: int) -> void:
 		_update_all()
 	else:
 		_toast("Uang tidak cukup!")
+		# Toast ada di panel tengah (tersembunyi saat pasar) — tampilkan juga di hint pasar.
+		_market_hint.text = "Uang tidak cukup!"
 
 func _on_open_pressed() -> void:
 	if state.open_shop():
@@ -636,6 +634,11 @@ func _update_all() -> void:
 	_update_upgrades()
 
 func _update_hud() -> void:
+	# Background ikut fase: eksterior jalanan saat pasar pagi, interior saat masak/layani.
+	var want_exterior := state.phase == "pasar"
+	if want_exterior != _bg_is_exterior:
+		_bg_is_exterior = want_exterior
+		_bg_tex.texture = _bg_exterior if want_exterior else _bg_interior
 	var wd: String = WartegData.WEEKDAYS[(state.day - 1) % 7]
 	_hud_day.text = "Hari %d — %s" % [state.day, wd]
 	var h := int(state.hour)
@@ -656,16 +659,23 @@ func _update_hud() -> void:
 	_event_label.text = state.event_today if state.event_today != "" else "Cuaca cerah — hari biasa."
 	# Banner merah bila ada event buruk (mati listrik / saingan), kuning bila biasa.
 	var bad_event := state.events_today.has("mati_listrik") or state.events_today.has("saingan")
-	_event_panel.add_theme_stylebox_override("panel", _flat(WartegData.COL_CORAL if bad_event else WartegData.COL_SIGN_YELLOW, 12, WartegData.COL_TEAK, 2))
+	_event_panel.add_theme_stylebox_override("panel", _flat(Color(WartegData.COL_CORAL, 0.92) if bad_event else Color(WartegData.COL_SIGN_YELLOW, 0.92), 12, WartegData.COL_TEAK, 2))
 	if bad_event:
 		_event_label.add_theme_color_override("font_color", Color.WHITE)
 	else:
 		_event_label.add_theme_color_override("font_color", WartegData.COL_INK)
-	# Kipas + TV mati (redup) saat mati listrik.
+	# TV mati (redup) saat mati listrik. Kipas sprite sudah tidak dipakai
+	# (kipas dinding sudah ada di gambar interior) — guard null bila ada.
 	var dim := Color(0.35, 0.35, 0.35) if state.power_out else Color.WHITE
-	_kipas_tex.modulate = dim
+	if _kipas_tex != null:
+		_kipas_tex.modulate = dim
 	_tv_tex.modulate = dim
 	_ad_button.visible = _ads.can_show()
+	# Panel tengah dibuat tak-terlihat saat pasar (panel pasar menutupinya;
+	# kalau tetap tergambar, isinya membayang lewat panel pasar yang translusen).
+	# Pakai modulate, bukan visible=false, supaya layout tidak kolaps dan
+	# tombol bawah tetap di tempatnya.
+	_mid_panel.modulate = Color(1, 1, 1, 0.0) if state.phase == "pasar" else Color.WHITE
 	var stock_map := {"rames": "Nasi", "ayam": "Ayam", "tempe": "Tempe", "asem": "Asem", "minyak": "Minyak"}
 	for key in stock_map:
 		var val := 0
@@ -726,7 +736,7 @@ func _rebuild_customers() -> void:
 		cell.add_child(sprite)
 		var b := Button.new()
 		b.custom_minimum_size = Vector2(150, 76)
-		_style_button(b, Color.WHITE, WartegData.COL_INK)
+		_style_button(b, Color(1, 1, 1, 0.92), WartegData.COL_INK)
 		b.add_theme_font_size_override("font_size", 16)
 		b.pressed.connect(_on_customer_pressed.bind(c))
 		cell.add_child(b)
