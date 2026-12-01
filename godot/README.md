@@ -41,7 +41,5 @@ atau buka folder `godot/` di editor Godot dan tekan F5.
 
 ## Belum ada
 
-Iklan reward / hapus iklan (tombol masih placeholder), suara, event lanjutan
-(mati listrik, nyutang, saingan, Lebaran), save progres, sprite asli
-(placeholder digambar dengan node Godot; sprite AI-generate + Krita/GIMP
-nanti menggantikannya), export Android.
+Export Android, suara latar musik, dan AdMob sungguhan (butuh akun AdMob
+Bos — modul `scripts/ads.gd` sudah siap disambung, tanpa ID hardcode).

@@ -1,18 +1,25 @@
 # Warteg Simulator — layar utama Godot (portrait 720x1280).
 # Satu layar: atas = hari/jam/omzet/stok, tengah = dapur + etalase + pelanggan,
 # bawah = Tonton Iklan / Upgrade / Tutup Toko. Panel pasar & laporan overlay.
-# Visual placeholder digambar dengan node Godot dalam palet DESIGN.md —
-# sprite asli (AI-generate + Krita/GIMP) nanti menggantikan placeholder ini.
+# Visual memakai sprite chibi Bagian 1 (godot/assets/): background interior,
+# papan nama, kipas, TV, etalase, bos, ikon menu, dan sprite pelanggan.
+# Event, save, suara prosedural, dan iklan reward simulasi (lihat ads.gd).
 extends Control
 
 var state: WartegState
+var _sfx: WartegSfx
+var _ads := WartegAds.new()
 var _hud_day: Label
 var _hud_clock: Label
 var _hud_money: Label
 var _hud_rep: Label
 var _hud_phase: Label
+var _mute_button: Button
 var _stock_labels := {}
 var _event_label: Label
+var _event_panel: PanelContainer
+var _kipas_tex: TextureRect
+var _tv_tex: TextureRect
 var _market_panel: PanelContainer
 var _market_rows := {}
 var _market_hint: Label
@@ -28,12 +35,38 @@ var _report_overlay: PanelContainer
 var _report_body: Label
 var _upgrade_panel: PanelContainer
 var _upgrade_buttons := {}
+var _ad_button: Button
+var _ad_overlay: PanelContainer
+var _ad_label: Label
+var _ad_timer := 0.0
+var _ad_showing := false
+var _ad_reward_panel: PanelContainer
+var _prev_angry := 0
+var _prev_customer_count := 0
 
 func _ready() -> void:
 	state = WartegState.new(12345)
+	# Muat save bila ada (hari, uang, reputasi, upgrade, stok, utang, iklan).
+	if WartegSave.has_save():
+		var data := WartegSave.load_dict()
+		if not data.is_empty():
+			WartegSave.apply_to_state(data, state)
+			_ads.ads_removed = bool(data.get("ads_removed", false))
+			_muted = bool(data.get("muted", false))
 	state.start_day()
+	_sfx = WartegSfx.new()
+	_sfx.muted = _muted
+	add_child(_sfx)
 	_build_ui()
 	_update_all()
+	# Save dimuat di hari Lebaran (tutup): laporan langsung tampil.
+	if state.phase == "laporan":
+		_show_report(state.close_day())
+
+var _muted := false
+
+func _save_game() -> void:
+	WartegSave.save(state, _ads.ads_removed, _muted)
 
 # ---------- helpers gaya ----------
 
@@ -78,8 +111,15 @@ func _panel(bg: Color) -> PanelContainer:
 # ---------- bangun UI ----------
 
 func _build_ui() -> void:
+	# Background interior warteg (sprite Bagian 1) di belakang semua panel.
+	var bg_tex := TextureRect.new()
+	bg_tex.texture = load("res://assets/backgrounds/interior.png")
+	bg_tex.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg_tex.stretch_mode = TextureRect.STRETCH_SCALE
+	bg_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	add_child(bg_tex)
 	var bg := ColorRect.new()
-	bg.color = WartegData.COL_CREAM
+	bg.color = Color(1, 0.953, 0.878, 0.55)
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
 
@@ -100,11 +140,17 @@ func _build_ui() -> void:
 	_hud_rep = _label("★★★☆☆ (3.0)", 18, WartegData.COL_SIGN_YELLOW)
 	_hud_phase = _label("PASAR PAGI", 18, Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT)
 	_hud_phase.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_mute_button = Button.new()
+	_mute_button.text = "🔇" if _muted else "🔊"
+	_mute_button.custom_minimum_size = Vector2(48, 36)
+	_style_button(_mute_button, WartegData.COL_TEAK, Color.WHITE)
+	_mute_button.pressed.connect(_on_mute_pressed)
 	top_row.add_child(_hud_day)
 	top_row.add_child(_hud_clock)
 	top_row.add_child(_hud_money)
 	top_row.add_child(_hud_rep)
 	top_row.add_child(_hud_phase)
+	top_row.add_child(_mute_button)
 
 	# Bar stok (5 bahan utama seperti mock).
 	var stock := _panel(Color.WHITE)
@@ -120,6 +166,7 @@ func _build_ui() -> void:
 
 	# Banner event.
 	var ev := _panel(WartegData.COL_SIGN_YELLOW)
+	_event_panel = ev
 	root.add_child(ev)
 	_event_label = _label("Cuaca cerah — hari biasa.", 18, WartegData.COL_INK, HORIZONTAL_ALIGNMENT_CENTER)
 	ev.add_child(_event_label)
@@ -138,6 +185,42 @@ func _build_ui() -> void:
 	mid_box.add_child(sign)
 	var sign_sub := _label("Nasi Rames 10rb • Ayam Goreng 13rb • Es Teh 4rb", 16, WartegData.COL_INK, HORIZONTAL_ALIGNMENT_CENTER)
 	mid_box.add_child(sign_sub)
+
+	# Papan nama + furniture (sprite Bagian 1). Kipas & TV meredup saat mati listrik.
+	var furn_row := HBoxContainer.new()
+	furn_row.add_theme_constant_override("separation", 12)
+	furn_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	mid_box.add_child(furn_row)
+	var papan := TextureRect.new()
+	papan.texture = load("res://assets/furniture/papan_nama.png")
+	papan.custom_minimum_size = Vector2(150, 132)
+	papan.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	papan.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	furn_row.add_child(papan)
+	_kipas_tex = TextureRect.new()
+	_kipas_tex.texture = load("res://assets/furniture/kipas.png")
+	_kipas_tex.custom_minimum_size = Vector2(72, 112)
+	_kipas_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_kipas_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	furn_row.add_child(_kipas_tex)
+	_tv_tex = TextureRect.new()
+	_tv_tex.texture = load("res://assets/furniture/tv.png")
+	_tv_tex.custom_minimum_size = Vector2(110, 93)
+	_tv_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_tv_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	furn_row.add_child(_tv_tex)
+	var etalase := TextureRect.new()
+	etalase.texture = load("res://assets/furniture/etalase.png")
+	etalase.custom_minimum_size = Vector2(110, 94)
+	etalase.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	etalase.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	furn_row.add_child(etalase)
+	var bos := TextureRect.new()
+	bos.texture = load("res://assets/characters/bos.png")
+	bos.custom_minimum_size = Vector2(62, 112)
+	bos.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	bos.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	furn_row.add_child(bos)
 
 	mid_box.add_child(_label("🍳 DAPUR — klik menu di etalase untuk memasak", 20, WartegData.COL_TEAK))
 	var job_row := HBoxContainer.new()
@@ -166,13 +249,22 @@ func _build_ui() -> void:
 	grid.add_theme_constant_override("v_separation", 6)
 	mid_box.add_child(grid)
 	for m in WartegData.MENUS:
+		var cell := VBoxContainer.new()
+		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var icon := TextureRect.new()
+		icon.texture = load(String(WartegData.MENU_ICONS[m["id"]]))
+		icon.custom_minimum_size = Vector2(0, 46)
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		cell.add_child(icon)
 		var b := Button.new()
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.custom_minimum_size = Vector2(0, 84)
+		b.custom_minimum_size = Vector2(0, 66)
 		_style_button(b, Color.WHITE, WartegData.COL_INK)
-		b.add_theme_font_size_override("font_size", 18)
+		b.add_theme_font_size_override("font_size", 16)
 		b.pressed.connect(_on_menu_pressed.bind(String(m["id"])))
-		grid.add_child(b)
+		cell.add_child(b)
+		grid.add_child(cell)
 		_menu_buttons[m["id"]] = b
 
 	mid_box.add_child(_label("🧑‍🤝‍🧑 PELANGGAN — klik untuk sajikan pesanannya", 20, WartegData.COL_TEAK))
@@ -194,6 +286,7 @@ func _build_ui() -> void:
 	btn_ad.custom_minimum_size = Vector2(0, 64)
 	_style_button(btn_ad, WartegData.COL_TEAL, Color.WHITE)
 	btn_ad.pressed.connect(_on_ad_pressed)
+	_ad_button = btn_ad
 	bottom.add_child(btn_ad)
 	var btn_up := Button.new()
 	btn_up.text = "🛠 Upgrade"
@@ -213,6 +306,59 @@ func _build_ui() -> void:
 	_build_market_panel()
 	_build_report_overlay()
 	_build_upgrade_panel()
+	_build_ad_overlay()
+	_build_ad_reward_panel()
+
+func _build_ad_overlay() -> void:
+	# Layar "iklan" simulasi singkat (3 detik) — pengganti AdMob sementara.
+	_ad_overlay = _panel(WartegData.COL_INK)
+	_ad_overlay.set_anchors_preset(Control.PRESET_CENTER)
+	_ad_overlay.offset_left = -300
+	_ad_overlay.offset_right = 300
+	_ad_overlay.offset_top = -260
+	_ad_overlay.offset_bottom = 260
+	_ad_overlay.visible = false
+	add_child(_ad_overlay)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 12)
+	_ad_overlay.add_child(box)
+	box.add_child(_label("📺 IKLAN (simulasi)", 26, WartegData.COL_SIGN_YELLOW, HORIZONTAL_ALIGNMENT_CENTER))
+	box.add_child(_label("Warung Kopi Pak Slamet — ngopi dulu, Bos!\n(Kalau AdMob sudah disambung, iklan asli muncul di sini.)", 18, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER))
+	_ad_label = _label("", 22, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+	box.add_child(_ad_label)
+
+func _build_ad_reward_panel() -> void:
+	_ad_reward_panel = _panel(Color.WHITE)
+	_ad_reward_panel.set_anchors_preset(Control.PRESET_CENTER)
+	_ad_reward_panel.offset_left = -300
+	_ad_reward_panel.offset_right = 300
+	_ad_reward_panel.offset_top = -320
+	_ad_reward_panel.offset_bottom = 320
+	_ad_reward_panel.visible = false
+	add_child(_ad_reward_panel)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 10)
+	_ad_reward_panel.add_child(box)
+	box.add_child(_label("🎁 PILIH HADIAHMU", 26, WartegData.COL_TEAK, HORIZONTAL_ALIGNMENT_CENTER))
+	for r in WartegAds.REWARDS:
+		var b := Button.new()
+		b.text = "%s\n%s" % [r["name"], r["desc"]]
+		b.custom_minimum_size = Vector2(0, 64)
+		_style_button(b, WartegData.COL_TEAL, Color.WHITE)
+		b.pressed.connect(_on_ad_reward_pressed.bind(String(r["id"])))
+		box.add_child(b)
+	var remove_btn := Button.new()
+	remove_btn.text = "🚫 Hapus Iklan Selamanya — %s (sekali bayar)" % WartegData.rupiah(WartegData.AD_REMOVE_PRICE)
+	remove_btn.custom_minimum_size = Vector2(0, 64)
+	_style_button(remove_btn, WartegData.COL_CORAL, Color.WHITE)
+	remove_btn.pressed.connect(_on_remove_ads_pressed)
+	box.add_child(remove_btn)
+	var cancel_btn := Button.new()
+	cancel_btn.text = "Nanti Saja"
+	cancel_btn.custom_minimum_size = Vector2(0, 56)
+	_style_button(cancel_btn, WartegData.COL_SIGN_YELLOW, WartegData.COL_INK)
+	cancel_btn.pressed.connect(func() -> void: _ad_reward_panel.visible = false)
+	box.add_child(cancel_btn)
 
 func _build_market_panel() -> void:
 	_market_panel = _panel(Color.WHITE)
@@ -320,6 +466,7 @@ func _toast(msg: String) -> void:
 
 func _on_buy_pressed(ing_id: String, qty: int) -> void:
 	if state.buy_ingredient(ing_id, qty):
+		_sfx.play("click")
 		_update_all()
 	else:
 		_toast("Uang tidak cukup!")
@@ -332,6 +479,7 @@ func _on_open_pressed() -> void:
 
 func _on_menu_pressed(menu_id: String) -> void:
 	if state.start_cook(menu_id):
+		_sfx.play("cook")
 		_update_all()
 	else:
 		var menu := WartegData.menu_by_id(menu_id)
@@ -342,13 +490,51 @@ func _on_menu_pressed(menu_id: String) -> void:
 
 func _on_customer_pressed(customer: Dictionary) -> void:
 	if state.serve_customer(customer):
-		_toast("Melayani! +%s" % WartegData.rupiah(int(WartegData.menu_by_id(String(customer["menu_id"]))["price"])))
+		_sfx.play("coin")
+		if int(customer["id"]) % 20 == 0:
+			_toast("Pelanggan nyutang — bayar besok!")
+		else:
+			_toast("Melayani! +%s" % WartegData.rupiah(int(WartegData.menu_by_id(String(customer["menu_id"]))["price"])))
 		_update_all()
 	else:
 		_toast("Stok %s habis — masak dulu!" % WartegData.menu_by_id(String(customer["menu_id"]))["name"])
 
+func _on_mute_pressed() -> void:
+	_muted = not _muted
+	_sfx.set_muted(_muted)
+	_mute_button.text = "🔇" if _muted else "🔊"
+	_save_game()
+
 func _on_ad_pressed() -> void:
-	_toast("Iklan reward belum tersedia di prototipe (nanti: nonton iklan = bahan/uang ekstra).")
+	if not _ads.can_show():
+		_toast("Iklan sudah dihapus — nikmati warteg tanpa iklan!")
+		return
+	_sfx.play("click")
+	# Iklan reward simulasi: layar iklan 3 detik, lalu pilih hadiah.
+	_ad_showing = true
+	_ad_timer = 3.0
+	_ad_overlay.visible = true
+	_update_all()
+
+func _on_ad_reward_pressed(reward_id: String) -> void:
+	_ad_reward_panel.visible = false
+	var msg := state.apply_ad_reward(reward_id)
+	_sfx.play("coin")
+	_toast("🎁 " + msg)
+	_save_game()
+	_update_all()
+
+func _on_remove_ads_pressed() -> void:
+	if state.money < WartegData.AD_REMOVE_PRICE:
+		_toast("Uang tidak cukup untuk hapus iklan (%s)!" % WartegData.rupiah(WartegData.AD_REMOVE_PRICE))
+		return
+	state.money -= WartegData.AD_REMOVE_PRICE
+	_ads.remove_ads()
+	_ad_reward_panel.visible = false
+	_sfx.play("coin")
+	_toast("Iklan dihapus selamanya. Terima kasih, Bos!")
+	_save_game()
+	_update_all()
 
 func _on_upgrade_pressed() -> void:
 	_upgrade_panel.visible = not _upgrade_panel.visible
@@ -356,7 +542,9 @@ func _on_upgrade_pressed() -> void:
 
 func _on_upgrade_buy_pressed(up_id: String) -> void:
 	if state.buy_upgrade(up_id):
+		_sfx.play("coin")
 		_toast("Upgrade dibeli!")
+		_save_game()
 		_update_all()
 	else:
 		_toast("Uang tidak cukup / sudah dibeli.")
@@ -369,12 +557,17 @@ func _on_close_pressed() -> void:
 		return
 	var rep := state.close_day()
 	_show_report(rep)
+	_save_game()
 	_update_all()
 
 func _on_next_day_pressed() -> void:
 	_report_overlay.visible = false
 	state.next_day()
 	_market_panel.visible = true
+	_save_game()
+	# Lebaran: hari tutup — laporan langsung tampil.
+	if state.phase == "laporan":
+		_show_report(state.close_day())
 	_update_all()
 
 func _show_report(rep: Dictionary) -> void:
@@ -386,6 +579,16 @@ func _show_report(rep: Dictionary) -> void:
 	lines.append("Belanja bahan: -%s" % WartegData.rupiah(int(rep["spent"])))
 	if int(rep["fines"]) > 0:
 		lines.append("Denda katering: -%s" % WartegData.rupiah(int(rep["fines"])))
+	if int(rep.get("debt_collected", 0)) > 0:
+		lines.append("Utang kemarin dibayar: +%s" % WartegData.rupiah(int(rep["debt_collected"])))
+	if int(rep.get("debt_lost", 0)) > 0:
+		lines.append("Utang hangus (tidak bayar): -%s" % WartegData.rupiah(int(rep["debt_lost"])))
+	if int(rep.get("debt_pending", 0)) > 0:
+		lines.append("Masih nyutang (bayar besok): %s" % WartegData.rupiah(int(rep["debt_pending"])))
+	if int(rep.get("ad_bonus", 0)) > 0:
+		lines.append("Bonus iklan (omzet dobel): +%s" % WartegData.rupiah(int(rep["ad_bonus"])))
+	if bool(rep.get("lebaran_closed", false)):
+		lines.append("Lebaran — warteg tutup, selamat Idul Fitri!")
 	lines.append("UNTUNG: %s" % WartegData.rupiah(int(rep["profit"])))
 	lines.append("DILAYANI: %d pelanggan, MARAH: %d" % [int(rep["served"]), int(rep["angry"])])
 	lines.append("Reputasi: %.1f / 5.0 — Uang: %s" % [float(rep["rep"]), WartegData.rupiah(int(rep["money"]))])
@@ -451,6 +654,18 @@ func _update_hud() -> void:
 	else:
 		_hud_phase.text = "TUTUP"
 	_event_label.text = state.event_today if state.event_today != "" else "Cuaca cerah — hari biasa."
+	# Banner merah bila ada event buruk (mati listrik / saingan), kuning bila biasa.
+	var bad_event := state.events_today.has("mati_listrik") or state.events_today.has("saingan")
+	_event_panel.add_theme_stylebox_override("panel", _flat(WartegData.COL_CORAL if bad_event else WartegData.COL_SIGN_YELLOW, 12, WartegData.COL_TEAK, 2))
+	if bad_event:
+		_event_label.add_theme_color_override("font_color", Color.WHITE)
+	else:
+		_event_label.add_theme_color_override("font_color", WartegData.COL_INK)
+	# Kipas + TV mati (redup) saat mati listrik.
+	var dim := Color(0.35, 0.35, 0.35) if state.power_out else Color.WHITE
+	_kipas_tex.modulate = dim
+	_tv_tex.modulate = dim
+	_ad_button.visible = _ads.can_show()
 	var stock_map := {"rames": "Nasi", "ayam": "Ayam", "tempe": "Tempe", "asem": "Asem", "minyak": "Minyak"}
 	for key in stock_map:
 		var val := 0
@@ -503,9 +718,16 @@ func _rebuild_customers() -> void:
 	for c in state.customers:
 		var cell := VBoxContainer.new()
 		cell.custom_minimum_size = Vector2(150, 0)
+		var sprite := TextureRect.new()
+		sprite.texture = load(String(WartegData.CUSTOMER_SPRITES.get(String(c["type"]), "res://assets/characters/tetangga.png")))
+		sprite.custom_minimum_size = Vector2(150, 104)
+		sprite.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		sprite.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		cell.add_child(sprite)
 		var b := Button.new()
-		b.custom_minimum_size = Vector2(150, 110)
+		b.custom_minimum_size = Vector2(150, 76)
 		_style_button(b, Color.WHITE, WartegData.COL_INK)
+		b.add_theme_font_size_override("font_size", 16)
 		b.pressed.connect(_on_customer_pressed.bind(c))
 		cell.add_child(b)
 		var bar := ProgressBar.new()
@@ -535,10 +757,27 @@ func _update_customers() -> void:
 func _process(delta: float) -> void:
 	if state == null:
 		return
+	# Hitung mundur iklan simulasi.
+	if _ad_showing:
+		_ad_timer -= delta
+		_ad_label.text = "Hadiahmu siap dalam %d..." % int(ceil(maxf(_ad_timer, 0.0)))
+		if _ad_timer <= 0.0:
+			_ad_showing = false
+			_ad_overlay.visible = false
+			_ad_reward_panel.visible = true
+		return
 	var prev_phase := state.phase
 	state.tick(delta)
 	if state.phase != prev_phase and state.phase == "laporan" and not _report_overlay.visible:
 		_show_report(state.close_day())
+		_save_game()
+	# Bunyi: bel saat pelanggan baru datang, bunyi marah saat pelanggan pergi.
+	if state.customers.size() > _prev_customer_count and state.phase == "layani":
+		_sfx.play("bell")
+	if state.angry_count > _prev_angry:
+		_sfx.play("angry")
+	_prev_customer_count = state.customers.size()
+	_prev_angry = state.angry_count
 	_update_hud()
 	_update_menus()
 	_update_cook_jobs()

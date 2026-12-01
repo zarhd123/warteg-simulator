@@ -36,6 +36,8 @@ func _process(_delta: float) -> bool:
 		s.spawn_customer_forced("kantoran", "rames")
 		s.spawn_customer_forced("kantoran", "ayam")
 		s.spawn_customer_forced("buruh", "tempe")
+		# Paksa event mati listrik supaya banner event + kipas/TV redup terlihat.
+		s.trigger_power_out()
 		_main._update_all()
 	elif _frames == 10:
 		_shot("layani")

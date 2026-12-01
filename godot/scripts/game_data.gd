@@ -19,6 +19,24 @@ const CATERING_FINE := 50000
 const CATERING_PAY_MULTIPLIER := 1.5
 const MARKET_FLUCTUATION := 0.20
 
+# Event (Bagian 2): peluang per hari, kecuali Jumat/Lebaran.
+const POWER_OUT_CHANCE := 0.10   # mati listrik: kipas+TV mati, sabar -5 dtk
+const DEBT_CHANCE := 0.05        # nyutang: 5% pelanggan bayar besok
+const DEBT_PAY_CHANCE := 0.75   # utang yang akhirnya dibayar (sisanya hangus)
+const RIVAL_CHANCE := 0.08       # saingan buka: pelanggan -15% sampai papan L2
+const RIVAL_SPAWN_MULT := 1.176 # interval spawn / 0.85
+const POWER_PATIENCE_PENALTY := 5.0
+# Lebaran: hari ke-30..32 tutup; hari ke-27..29 katering banjir (porsi x2).
+const LEBARAN_START := 30
+const LEBARAN_CLOSED_DAYS := 3
+const LEBARAN_RUSH_DAYS := 3
+const LEBARAN_CATERING_MULT := 2
+
+# Iklan reward (simulasi; AdMob sungguhan butuh akun Bos — lihat ads.gd).
+const AD_REWARD_INGREDIENTS := 5  # +5 tiap bahan
+const AD_COOK_BOOST_DAYS := 1    # masak 2x cepat selama 1 hari
+const AD_REMOVE_PRICE := 25000   # hapus iklan sekali bayar
+
 # Palet DESIGN.md
 const COL_CREAM := Color("#FFF3E0")
 const COL_TEAK := Color("#8B5E3C")
@@ -68,7 +86,27 @@ const UPGRADES := [
 	{"id": "kursi", "name": "Kursi +4", "desc": "+4 pelanggan bisa duduk", "price": 30000},
 	{"id": "kipas", "name": "Kipas", "desc": "Pelanggan sabar +10 detik", "price": 25000},
 	{"id": "qris", "name": "QRIS", "desc": "+10% tips dari kantoran", "price": 40000},
+	{"id": "papan2", "name": "Papan Nama L2", "desc": "Plang besar — saingan tidak lagi kurangi pelanggan", "price": 60000},
 ]
+
+# Sprite Bagian 1 (godot/assets/) per menu & tipe pelanggan.
+const MENU_ICONS := {
+	"rames": "res://assets/icons/nasi.png",
+	"ayam": "res://assets/icons/ayam_goreng.png",
+	"tempe": "res://assets/icons/tempe.png",
+	"asem": "res://assets/icons/sayur_asem.png",
+	"telur": "res://assets/icons/telur.png",
+	"sambal": "res://assets/icons/sambal.png",
+	"esteh": "res://assets/icons/es_teh.png",
+	"paket": "res://assets/icons/paket.png",
+}
+const CUSTOMER_SPRITES := {
+	"buruh": "res://assets/characters/buruh.png",
+	"kantoran": "res://assets/characters/kantoran.png",
+	"tetangga": "res://assets/characters/tetangga.png",
+	"ojek": "res://assets/characters/ojek.png",
+	"bos": "res://assets/characters/bos.png",
+}
 
 const CATERING_OPTIONS := [
 	{"menu_id": "rames", "portions": 15},
